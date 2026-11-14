@@ -9,8 +9,8 @@ Get the lights back on, clock out at 7, and walk out into Christmas morning.
 
 ## Run it
 ```
-cd /workspace/third-shift
-npx serve -l 8123 dist        # or: npx serve -l 8123 .   (source tree runs as-is, no build step)
+# from the folder that holds index.html (the play build or the source tree; no build step)
+npx serve -l 8123 .
 ```
 Open http://localhost:8123/ in Chrome. Click to start (captures the mouse). Headphones recommended.
 Everything is local: no network, no API keys. (Three.js is vendored in `vendor/`.)

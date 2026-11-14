@@ -44,20 +44,16 @@ export function clutter2(scene, W, { L, C, GM, GT, puddleMat }) {
     { const x0 = 9.95, x1 = 10.3, z0 = -15.2, z1 = -14.0; bx(x0, 0.15, z0, x1, 0.95, z1, C(0x3a3d42)); for (const [a, b] of [[x0 + 0.04, z0 + 0.06], [x1 - 0.04, z0 + 0.06], [x0 + 0.04, z1 - 0.06], [x1 - 0.04, z1 - 0.06]]) cy(a, 0, b, 0.05, 0.15, black, 6);
       for (let k = 0; k < 4; k++) put(new THREE.IcosahedronGeometry(0.2, 0), k % 2 ? white : C(0xb8c0c8), [10.12, 1.02 + (k > 1 ? 0.12 : 0), z0 + 0.3 + (k % 2) * 0.55]); col(x0, x1, z0, z1, 1.2); DD.add(10.1, 0.004, -14.6, 'up', 0.6, 1.4, 13); }
     cy(8.32, 0, -3.6, 0.17, 0.6, gray, 10, 0.19); col(8.13, 8.51, -3.8, -3.4, 0.6); DD.add(8.32, 0.004, -3.6, 'up', 0.5, 0.5, 13);
-    for (const [z, w, r] of [[-21.4, 1.0, 0.3], [-10.5, 0.8, 1.4], [-26.8, 1.2, 2.0]]) DP.add(8.9, 0.003, z, 'up', w, w * 0.7, 11, r); // drips from the mop bucket and the cart
-    for (const [z, r] of [[-17, 0.2], [-6.5, 2.6], [-27.5, 1.2]]) DD.add(9.2, 0.004, z, 'up', 1.0, 2.4, 6, r); // cart-wheel tracks
+    for (const [z, w, r] of [[-21.4, 0.7, 0.3]]) DP.add(8.9, 0.003, z, 'up', w, w * 0.7, 11, r); // drips from the mop bucket and the cart
+    for (const [z, r] of [[-17, 0.2]]) DD.add(9.2, 0.004, z, 'up', 1.0, 2.4, 6, r); // cart-wheel tracks
   }
-  // ===== STAIR B x[10.4,14] z[-20,-10]: a mop bucket on the landing, butts in the corner, the old sign =====
-  { cy(13.45, 2.4, -19.45, 0.16, 0.34, yellow, 10, 0.18); cy(13.45, 2.6, -19.45, 0.012, 1.15, GM.pwood, 6, undefined, [0.2, 0, -0.1]); DD.add(13.4, 2.404, -19.4, 'up', 0.7, 0.7, 13); DD.add(10.9, 0.004, -10.6, 'up', 0.7, 0.7, 10, 0.3);
-    W.label(10.42, 1.55, -14.5, 0.35, 0.45, ['NO', 'LOITERING', '—', 'MGMT'], { w: 96, h: 128, size: 15, bg: '#d8d0b8', fg: '#7a1410', bold: true }, Math.PI / 2); }
+  // ===== STAIR B: guest stair, kept clean (resort pass) =====
   // ===== GUEST PANTRY: trash can + a bag of ice someone left melting =====
-  { cy(17.6, 0, -26.75, 0.17, 0.6, gray, 10, 0.19); col(17.4, 17.8, -26.95, -26.55, 0.6); put(new THREE.SphereGeometry(0.16, 8, 6), C(0xd8e4ea), [17.25, 0.1, -26.4], [0, 0, 0]); DP.add(17.1, 0.003, -26.2, 'up', 0.7, 0.5, 11, 1.2); }
+  { cy(17.6, 0, -26.75, 0.17, 0.6, C(0x8a7a52), 10, 0.19); cy(17.6, 0.6, -26.75, 0.19, 0.03, C(0xc9a24a), 10); col(17.4, 17.8, -26.95, -26.55, 0.6); } // a brass-rimmed bin
   // ===== TERRACE: sand-top urn by the McLean door, dead planters, puddles on the pavers, a stack of chairs under tarp =====
-  { cy(34.55, 0, -33.0, 0.14, 0.75, C(0x2a2826), 10, 0.12); cy(34.55, 0.75, -33.0, 0.12, 0.05, C(0xb8ab88), 10); col(34.38, 34.72, -33.17, -32.83, 0.8); DD.add(34.8, 0.004, -33.2, 'up', 1.2, 1.2, 10, 0.5);
-    for (const [x, z, w, r] of [[38.5, -31, 2.2, 0.4], [44.5, -28.5, 1.6, 1.9], [41.0, -35.6, 1.9, 2.6], [36.2, -27.8, 1.2, 0.9]]) DP.add(x, 0.003, z, 'up', w, w * 0.6, 11, r);
-    for (const [x, z, r] of [[37.3, -34, 0.2], [45.5, -32.5, 1.4], [40.2, -27.6, 2.2]]) DD.add(x, 0.004, z, 'up', 1.6, 1.6, 7, r);
+  { cy(34.55, 0, -33.0, 0.14, 0.75, C(0x2a2826), 10, 0.12); cy(34.55, 0.75, -33.0, 0.12, 0.05, C(0xb8ab88), 10); col(34.38, 34.72, -33.17, -32.83, 0.8);
     { const x = 46.4, z = -36.7; for (let k = 0; k < 6; k++) bx(x - 0.3, 0.45 + k * 0.07, z - 0.3, x + 0.3, 0.5 + k * 0.07, z + 0.3, C(0x2c2c2a)); for (const [a, b] of [[-0.27, -0.27], [0.24, -0.27], [-0.27, 0.24], [0.24, 0.24]]) bx(x + a, 0, z + b, x + a + 0.03, 0.47, z + b + 0.03, C(0x2c2c2a));
-      put(new THREE.BoxGeometry(0.78, 0.04, 0.78), C(0x2a3a5a), [x, 0.9, z], [0.05, 0.3, -0.06]); col(x - 0.4, x + 0.4, z - 0.4, z + 0.4, 0.95); DD.add(x, 0.004, z, 'up', 1.0, 1.0, 13); } }
+      put(new THREE.BoxGeometry(0.78, 0.04, 0.78), C(0x2a3a5a), [x, 0.9, z], [0.05, 0.3, -0.06]); col(x - 0.4, x + 0.4, z - 0.4, z + 0.4, 0.95); } }
   // ===== EMPLOYEE LOT: oil, wet patches, cracks, a few butts by the door =====
   { for (const [x, z, w, r] of [[24, 9, 2.4, 0.2], [33, 12, 3, 1.3], [41, 20, 2, 2.2], [28, 22, 2.6, 0.7], [20.2, 14.5, 1.8, 1.1]]) DP.add(x, 0.003, z, 'up', w, w * 0.6, 11, r);
     for (const [x, z, r] of [[22.3, 6.0, 0], [27.5, 5.6, 0.1], [38, 5.9, 0], [34, 26.6, 3.1]]) DD.add(x, 0.004, z, 'up', 1.4, 2.6, 5, r);

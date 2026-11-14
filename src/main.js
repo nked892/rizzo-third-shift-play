@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import './audit.js';
 import { makeTextures } from './textures.js';
 import { buildWorld } from './world.js';
 import { buildNightSky, MOON_DIR } from './gfx.js';
@@ -41,12 +42,15 @@ const AREA = { dock: { hemi: 0.62, fog: new THREE.Color(0x070a12), dens: 0.03 },
   duboseHall: { hemi: 0.32, fog: new THREE.Color(0x040302), dens: 0.045 }, library: { hemi: 0.3, fog: new THREE.Color(0x040302), dens: 0.045 }, dining: { hemi: 0.32, fog: new THREE.Color(0x040302), dens: 0.045 },
   butler: { hemi: 0.32, fog: new THREE.Color(0x040302), dens: 0.045 }, foyer: { hemi: 0.3, fog: new THREE.Color(0x040302), dens: 0.04 }, suite: { hemi: 0.3, fog: new THREE.Color(0x040302), dens: 0.045 },
   backhall: { hemi: 0.26, fog: new THREE.Color(0x030202), dens: 0.05 }, sewing: { hemi: 0.3, fog: new THREE.Color(0x030303), dens: 0.045 }, closet: { hemi: 0.2, fog: new THREE.Color(0x020202), dens: 0.05 }, bar: { hemi: 0.3, fog: new THREE.Color(0x040302), dens: 0.045 } };
+// resort pass: guest-side rooms get a slightly warmer, slightly fuller after-hours fill (still dim; the lamps do the work). Back-of-house keeps the cold grey fill.
+const GUEST_SKY = new THREE.Color(0xb89c76), GUEST_GROUND = new THREE.Color(0x5e4830), HEMI_GROUND = new THREE.Color(0x201810), BACK_AREAS = new Set(['dock', 'office', 'corridor', 'boiler', 'lot', 'closet', 'backhall', 'terrace']);
+for (const [k, a] of Object.entries(AREA)) if (!BACK_AREAS.has(k)) { a.hemi = +(a.hemi + 0.18).toFixed(2); a.warm = 1; }
 const AREA_DEF = { hemi: 1, fog: NIGHT_FOG, dens: 0.036 }; const area = { hemi: 1, fog: NIGHT_FOG.clone(), dens: 0.036 }; let lastReg = null, areaSnap = false;
 function updateOutdoor(dt = 0.016) { const k = Math.max(0, Math.min(1, game.outdoor || 0));
   const reg = W.regionAt(camera.position.x, camera.position.z) || lastReg; lastReg = reg; const A = AREA[reg] || AREA_DEF; const e = areaSnap ? 1 : Math.min(1, dt * 2.5); areaSnap = false;
-  area.hemi += (A.hemi - area.hemi) * e; area.fog.lerp(A.fog, e); area.dens += (A.dens - area.dens) * e;
+  area.hemi += (A.hemi - area.hemi) * e; area.warm = (area.warm || 0) + ((A.warm || 0) - (area.warm || 0)) * e; area.fog.lerp(A.fog, e); area.dens += (A.dens - area.dens) * e;
   scene.fog.color.copy(area.fog).lerp(DAWN_FOG, k); scene.fog.density = area.dens + (0.011 - area.dens) * k; scene.background.copy(NIGHT_SKY).lerp(DAWN_FOG, k);
-  hemi.intensity = (0.5 * area.hemi + k * (0.5 * (1 - area.hemi) + 0.75)) * (game.dark ? 0.28 : 1); hemi.color.copy(HEMI_SKY).lerp(DAWN_HEMI, k); sunLight.intensity = k * (game.sunGain ?? 2.0); }
+  hemi.intensity = (0.5 * area.hemi + k * (0.5 * (1 - area.hemi) + 0.75)) * (game.dark ? 0.28 : 1); hemi.color.copy(HEMI_SKY).lerp(GUEST_SKY, area.warm * 0.85).lerp(DAWN_HEMI, k); hemi.groundColor.copy(HEMI_GROUND).lerp(GUEST_GROUND, area.warm * (game.dark ? 0.3 : 1)); /* warm bounce so guest ceilings read as plaster, not grey */ sunLight.intensity = k * (game.sunGain ?? 2.0); }
 // ---------- the full moon over the open-air dock (Christmas Eve 2026 really is a full moon) ----------
 const nightSky = W.nightSky = buildNightSky(scene);
 const MOON_C = new THREE.Vector3(8, 0, 6);
