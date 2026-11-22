@@ -337,3 +337,12 @@ export function mergeStatic(scene, W, region, opts = {}) {
   for (const [mat, list] of byMat) { if (list.length < 2) continue; for (const m of list) { B.add(m.geometry, mat, m.matrixWorld, false); scene.remove(m); merged++; } }
   const out = B.flush({ name: opts.name }); return { merged, meshes: out.length };
 }
+
+// realistic pass: a fir tier for the Christmas trees: a dense cone with a sawtooth, slightly drooping bough rim (deterministic, seam-safe)
+export function firTier(r, h, seg = 28) {
+  const g = new THREE.ConeGeometry(r, h, seg, 5, false), p = g.attributes.position, k = seg / 4;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (Math.abs(x) + Math.abs(z) < 1e-6) continue;
+    const t = THREE.MathUtils.clamp((h / 2 - y) / h, 0, 1), a = Math.atan2(z, x), saw = Math.abs(Math.sin(a * k)), wob = Math.sin(a * 7 + r * 13) * 0.04;
+    const s = 1 + (0.18 * saw + wob) * t * t; p.setX(i, x * s); p.setZ(i, z * s); p.setY(i, y - 0.07 * saw * t * t); }
+  g.computeVertexNormals(); return g;
+}

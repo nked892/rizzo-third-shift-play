@@ -22,7 +22,7 @@ export function clean(src, o = {}) {
   for (let j = 0; j < ky; j++) for (let i = 0; i < kx; i++) { g.drawImage(img, i * tw, j * th); if (o.tone) { const v = R(-1, 1) * o.tone; g.fillStyle = v > 0 ? `rgba(255,248,232,${v * 0.2})` : `rgba(20,14,8,${-v * 0.25})`; g.fillRect(i * tw, j * th, tw, th); } }
   if (o.lift) { g.fillStyle = o.lift; g.fillRect(0, 0, c.width, c.height); }
   if (o.sheen) for (let n = 0; n < o.sheen * kx * ky; n++) { const x = R(0, c.width), y = R(0, c.height); const gr = g.createRadialGradient(x, y, 0, x, y, R(10, 26)); gr.addColorStop(0, 'rgba(255,240,215,0.07)'); gr.addColorStop(1, 'rgba(255,240,215,0)'); g.fillStyle = gr; g.fillRect(x - 30, y - 30, 60, 60); }
-  noise(g, c.width, c.height, o.noise ?? 6); const t = tex(c, { repeat: src.wrapS === THREE.RepeatWrapping }); return t;
+  noise(g, c.width, c.height, o.noise ?? 6); const t = tex(c, { repeat: src.wrapS === THREE.RepeatWrapping }); t.userData.src = src; return t;
 }
 
 export function makeResort(T) {
@@ -91,13 +91,15 @@ export function dressGuest(scene, W, G, { C }) {
     const d = { n: [0, 0, 1], s: [0, 0, -1], e: [-1, 0, 0], w: [1, 0, 0] }[face];
     put(new THREE.BoxGeometry(w + 0.1, h + 0.1, 0.04), gilt, [x + d[0] * 0.02, y, z + d[2] * 0.02], ry);
     const pg = new THREE.PlaneGeometry(w, h); const uv = pg.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setX(i, (v + uv.getX(i)) / 4); put(pg, artMat, [x + d[0] * 0.042, y, z + d[2] * 0.042], ry); nArt++; };
-  const plant = (x, z, s = 1) => { put(new THREE.CylinderGeometry(0.2 * s, 0.15 * s, 0.42 * s, 10), pot, [x, 0.21 * s, z]); put(new THREE.CylinderGeometry(0.19 * s, 0.19 * s, 0.03, 10), C(0x2a1c10), [x, 0.42 * s, z]);
+  const plant = (x, z, s = 1) => { if (W.mdl && W.mdl('potted_plant_02', { x, y: 0, z, rotY: x * 7.3, h: 1.05 * s })) { W.colliders.push({ x0: x - 0.3 * s, x1: x + 0.3 * s, z0: z - 0.3 * s, z1: z + 0.3 * s, y0: 0, y1: 1.0 }); nPlant++; return; } put(new THREE.CylinderGeometry(0.2 * s, 0.15 * s, 0.42 * s, 10), pot, [x, 0.21 * s, z]); put(new THREE.CylinderGeometry(0.19 * s, 0.19 * s, 0.03, 10), C(0x2a1c10), [x, 0.42 * s, z]);
     put(new THREE.CylinderGeometry(0.035 * s, 0.05 * s, 0.4 * s, 6), C(0x5a4026), [x, 0.62 * s, z]);
     for (let k = 0; k < 7; k++) { const a = k * (Math.PI * 2 / 7), r = 0.13 * s; put(new THREE.IcosahedronGeometry(0.17 * s, 0), k % 2 ? leaf : leaf2, [x + Math.cos(a) * r, (0.56 + (k % 3) * 0.13) * s, z + Math.sin(a) * r]); }
     put(new THREE.IcosahedronGeometry(0.19 * s, 0), leaf2, [x, 0.92 * s, z]);
     W.colliders.push({ x0: x - 0.25 * s, x1: x + 0.25 * s, z0: z - 0.25 * s, z1: z + 0.25 * s, y0: 0, y1: 1.0 }); nPlant++; };
   const consoleT = (x, z, face, lamp = true) => { const along = face === 'n' || face === 's'; const w = along ? 1.1 : 0.38, dpt = along ? 0.38 : 1.1; const off = { n: 0.2, s: -0.2, e: -0.2, w: 0.2 }[face];
-    const cx = along ? x : x + off, cz = along ? z + off : z; put(new THREE.BoxGeometry(w, 0.04, dpt), wood, [cx, 0.8, cz]); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(new THREE.BoxGeometry(0.04, 0.78, 0.04), wood, [cx + a * (w / 2 - 0.05), 0.39, cz + b * (dpt / 2 - 0.05)]);
+    const cx = along ? x : x + off, cz = along ? z + off : z; const ry = { n: 0, s: Math.PI, e: -Math.PI / 2, w: Math.PI / 2 }[face];
+    if (W.mdl && W.mdl('ClassicConsole_01', { x: cx, y: 0, z: cz, rotY: ry, w: 1.35, h: 0.82, d: 0.52 })) { if (lamp) { put(new THREE.CylinderGeometry(0.05, 0.08, 0.32, 8), brass, [cx, 0.98, cz]); put(new THREE.CylinderGeometry(0.1, 0.17, 0.2, 10), shade, [cx, 1.24, cz]); } W.colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - dpt / 2, z1: cz + dpt / 2, y0: 0, y1: 0.85 }); return; }
+    put(new THREE.BoxGeometry(w, 0.04, dpt), wood, [cx, 0.8, cz]); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) put(new THREE.BoxGeometry(0.04, 0.78, 0.04), wood, [cx + a * (w / 2 - 0.05), 0.39, cz + b * (dpt / 2 - 0.05)]);
     if (lamp) { put(new THREE.CylinderGeometry(0.05, 0.08, 0.32, 8), brass, [cx, 0.98, cz]); put(new THREE.CylinderGeometry(0.1, 0.17, 0.2, 10), shade, [cx, 1.24, cz]); }
     W.colliders.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - dpt / 2, z1: cz + dpt / 2, y0: 0, y1: 0.85 }); };
   // McLean hall: one deliberate hanging list. Each piece is centred in a solid wall bay (between door casings, clear of sconces, signs and the cart),

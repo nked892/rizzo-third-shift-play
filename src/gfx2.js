@@ -41,7 +41,7 @@ export function dirtify(src, o = {}) {
   for (let n = 0; n < (o.cracks ?? 0); n++) crack(g, R(0, W), R(0, H), R(30, 120), R(0, 6.3));
   for (let n = 0; n < (o.specks ?? 40) * area; n++) { const v = R(0, 1) < 0.5 ? R(10, 50) : R(150, 210); g.fillStyle = `rgba(${v},${v - 6},${v - 14},${R(0.2, 0.6)})`; g.fillRect(R(0, W) | 0, R(0, H) | 0, 1, 1); }
   noise(g, W, H, o.noise ?? 14, 3);
-  const t = tex(c, { repeat: src.wrapS === THREE.RepeatWrapping }); t.userData = { k: [kx, ky] }; return t;
+  const t = tex(c, { repeat: src.wrapS === THREE.RepeatWrapping }); t.userData = { k: [kx, ky], src }; return t;
 }
 
 // ---------- extra original textures for pass 2 ----------

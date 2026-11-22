@@ -44,6 +44,30 @@ export class Sound {
     const g = C.createGain(); o.connect(g); g.connect(dest || this.master); const end = this.env(g, a, peak, hold, rel, t); o.start(t); o.stop(end + 0.05); return o;
   }
   // ---- loops ----
+  // ---- outdoor night ambience (realistic pass). Christmas Eve in Chapel Hill is too cold for crickets; what you hear is rooftop HVAC,
+  // NC-54 traffic through the trees, and now and then a barred owl in the woods (they call all winter). All original synthesis.
+  hvac(pos, vol = 0.05) { const C = this.ctx; if (!C) return; const p = this.panner(pos, 4, 1.1); const g = C.createGain(); g.gain.value = vol; g.connect(p);
+    const fan = this.noiseSrc(this.brown), lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 520; fan.connect(lp); lp.connect(g); fan.start();
+    for (const [f, a] of [[60, 0.35], [120, 0.5], [180, 0.12]]) { const o = C.createOscillator(); o.frequency.value = f; const og = C.createGain(); og.gain.value = a * 0.08; o.connect(og); og.connect(g); o.start(); }
+    const lfo = C.createOscillator(), lg = C.createGain(); lfo.frequency.value = 0.21; lg.gain.value = vol * 0.25; lfo.connect(lg); lg.connect(g.gain); lfo.start(); return g; }
+  traffic(vol = 0.03) { const C = this.ctx; if (!C || this._traffic) return this._traffic; this._traffic = true; const n = this.noiseSrc(this.brown), lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 300; const g = C.createGain(); g.gain.value = vol;
+    n.connect(lp); lp.connect(g); g.connect(this.master); n.start();
+    const swell = () => { if (!this.ctx) return; const t = C.currentTime, k = 1.5 + Math.random() * 2.5; g.gain.setTargetAtTime(vol * k, t, 1.6); g.gain.setTargetAtTime(vol, t + 3 + Math.random() * 3, 2.2); this._trafT = setTimeout(swell, 9000 + Math.random() * 16000); };
+    this._trafT = setTimeout(swell, 4000); return g; }
+  owl(pos, vol = 0.05) { const C = this.ctx; if (!C) return; const p = this.panner(pos, 20, 0.6); // barred owl: "who cooks for you, who cooks for you-all"
+    const hoot = (t, f0, f1, d, a) => { const o = C.createOscillator(), g = C.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.linearRampToValueAtTime(f1, t + d);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a * vol, t + 0.05); g.gain.setTargetAtTime(0, t + d * 0.7, 0.06); o.connect(g); g.connect(p); o.start(t); o.stop(t + d + 0.4); };
+    const t = C.currentTime + 0.05; [[0, 380, 420, 0.22, 1], [0.32, 420, 400, 0.2, 1], [0.62, 400, 430, 0.18, 0.9], [0.9, 430, 340, 0.55, 1], [1.9, 380, 420, 0.22, 0.9], [2.22, 420, 400, 0.2, 0.9], [2.52, 400, 430, 0.18, 0.8], [2.8, 440, 300, 0.9, 1]].forEach(([d, a, b, l, k]) => hoot(t + d, a, b, l, k)); }
+  owlLoop(pos, vol = 0.05) { if (this._owlOn) return; this._owlOn = true; const go = () => { if (!this.ctx) return; this.owl(pos, vol); this._owlT = setTimeout(go, 45000 + Math.random() * 60000); }; this._owlT = setTimeout(go, 12000 + Math.random() * 15000); }
+  engine() { // drive-in: idle-to-cruise engine + tyre roar + a little wind (original synthesis)
+    const C = this.ctx; if (!C) return { set() {}, stop() {} }; const out = C.createGain(); out.gain.value = 0; out.connect(this.master); out.gain.setTargetAtTime(1, C.currentTime, 0.5);
+    const o1 = C.createOscillator(), o2 = C.createOscillator(); o1.type = 'sawtooth'; o2.type = 'square'; const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 180; lp.Q.value = 2;
+    const eg = C.createGain(); eg.gain.value = 0.05; o1.connect(lp); o2.connect(lp); lp.connect(eg); eg.connect(out); o1.start(); o2.start();
+    const road = this.noiseSrc(this.brown), rlp = C.createBiquadFilter(); rlp.type = 'lowpass'; rlp.frequency.value = 420; const rg = C.createGain(); rg.gain.value = 0; road.connect(rlp); rlp.connect(rg); rg.connect(out); road.start();
+    const wind = this.noiseSrc(this.white), bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.4; const wg = C.createGain(); wg.gain.value = 0; wind.connect(bp); bp.connect(wg); wg.connect(out); wind.start();
+    return { set(v) { const t = C.currentTime, rpm = 28 + v * 4.2; o1.frequency.setTargetAtTime(rpm, t, 0.2); o2.frequency.setTargetAtTime(rpm * 0.5, t, 0.2); lp.frequency.setTargetAtTime(150 + v * 22, t, 0.3); rg.gain.setTargetAtTime(Math.min(0.5, v * 0.04), t, 0.3); wg.gain.setTargetAtTime(Math.min(0.03, v * 0.0025), t, 0.3); },
+      stop() { const t = C.currentTime; out.gain.setTargetAtTime(0, t, 0.25); setTimeout(() => { try { o1.stop(); o2.stop(); road.stop(); wind.stop(); out.disconnect(); } catch (e) {} }, 1500); } };
+  }
   hum(pos, vol = 0.05) { // fluorescent ballast hum
     const C = this.ctx, p = this.panner(pos, 1.5, 1.6); const g = C.createGain(); g.gain.value = vol; g.connect(p);
     const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1400; lp.connect(g);

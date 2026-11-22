@@ -9,13 +9,21 @@ import { DEE_LINES } from './dee-lines.js';
 import { CLINT_LINES } from './clint-lines.js';
 import { CHRIS_LINES } from './chris-lines.js';
 import { N2_LINES } from './n2-lines.js';
+import { pickQuality, saveQuality } from './quality.js';
+import { loadPBR, realify, setEnvLevel } from './pbr.js';
+import { makePost, makeFlashCone } from './post.js';
+import { Drive } from './drive.js';
+import { loadModels } from './models.js';
 
 const params = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
 const canvas = $('c');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: params.has('shots') || params.has('manual') });
 renderer.setPixelRatio(1);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false; // only the moon casts; re-rendered on demand (see updateMoon)
+// realistic pass: quality preset (Low / Medium / High, auto-detected, saved in localStorage), ACES tone mapping, per-light shadow budget
+const Q = window.__quality = pickQuality(renderer.getContext(), params);
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.72; renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = true; /* each light refreshes on its own schedule (shadow.autoUpdate / needsUpdate) */
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x020304);
 scene.fog = new THREE.FogExp2(0x040506, 0.036);
@@ -24,7 +32,15 @@ camera.rotation.order = 'YXZ';
 scene.add(camera);
 
 const T = makeTextures();
-const W = buildWorld(scene, T);
+// realistic pass: CC0 glTF furniture / fixtures (models.js) and PBR texture sets load together behind the progress bar; the world is built once the
+// models are in (furniture helpers place them synchronously), then its materials become physically based (pbr.js)
+const loadEl = document.getElementById('loading'), loadFill = document.getElementById('loadfill'), loadTxt = document.getElementById('loadtxt');
+const prog = { m: 0, t: 0 }; const showProg = () => { const k = prog.m * 0.35 + prog.t * 0.65; if (loadFill) loadFill.style.width = (k * 100).toFixed(0) + '%'; if (loadTxt) loadTxt.textContent = `LOADING ${(k * 100).toFixed(0)}%`; };
+const [MD, P] = await Promise.all([loadModels(Q, k => { prog.m = k; showProg(); }), loadPBR(renderer, Q, k => { prog.t = k; showProg(); })]);
+window.__models = MD ? Object.keys(MD).filter(k => k[0] !== '_' && k !== 'Q' && MD[k]).length : 0;
+const W = buildWorld(scene, T, MD);
+const REAL = window.__realStats = realify(scene, W, T, P, Q);
+if (loadEl) loadEl.classList.add('hidden');
 const sound = new Sound();
 W.sound = sound;
 
@@ -57,13 +73,13 @@ const MOON_C = new THREE.Vector3(8, 0, 6);
 // A directional light would shine through every ceiling in the building, so the moon is a narrow, far-away, non-decaying spot: near-parallel rays,
 // its cone only covers the yard (and the first few metres of the office / corridor, whose ceilings sit in its shadow map and shade them). It also fades with distance from the dock.
 const moon = W.moon = new THREE.SpotLight(0x9fb4e6, 0, 0, 0.215, 0.35, 0); moon.position.copy(MOON_C).addScaledVector(MOON_DIR, 60); moon.target.position.copy(MOON_C); scene.add(moon); scene.add(moon.target);
-moon.castShadow = true; moon.shadow.mapSize.set(1024, 1024); moon.shadow.camera.near = 35; moon.shadow.camera.far = 95; moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.03;
+moon.castShadow = Q.moonShadow; moon.shadow.autoUpdate = false; moon.shadow.mapSize.set(1024, 1024); moon.shadow.camera.near = 35; moon.shadow.camera.far = 95; moon.shadow.bias = -0.0004; moon.shadow.normalBias = 0.03;
 const SHADOW_BOX = new THREE.Box3(new THREE.Vector3(-6, -1, -15), new THREE.Vector3(22, 9, 26));
 { const bb = new THREE.Box3(); scene.updateMatrixWorld(true); scene.traverse(o => { if (!o.isMesh || o.userData.noShadow) return; bb.setFromObject(o); if (!bb.intersectsBox(SHADOW_BOX)) return; const m = o.material; if (!m || Array.isArray(m)) return;
   const basic = m.isMeshBasicMaterial || m.isSpriteMaterial; o.receiveShadow = !basic && !o.userData.decals; o.castShadow = !basic && !m.transparent && m.visible !== false && !o.userData.decals; }); }
 // second moon spot for the terrace (same moon, same direction): its own small shadow map, only on while you're on or next to the terrace
 const MOON_T = new THREE.Vector3(41, 0, -31.5); const moon2 = W.moon2 = new THREE.SpotLight(0x9fb4e6, 0, 0, 0.13, 0.4, 0); moon2.position.copy(MOON_T).addScaledVector(MOON_DIR, 60); moon2.target.position.copy(MOON_T); scene.add(moon2); scene.add(moon2.target);
-moon2.castShadow = true; moon2.shadow.mapSize.set(1024, 1024); moon2.shadow.camera.near = 40; moon2.shadow.camera.far = 90; moon2.shadow.bias = -0.0004; moon2.shadow.normalBias = 0.03;
+moon2.castShadow = Q.moonShadow; moon2.shadow.autoUpdate = false; moon2.shadow.mapSize.set(1024, 1024); moon2.shadow.camera.near = 40; moon2.shadow.camera.far = 90; moon2.shadow.bias = -0.0004; moon2.shadow.normalBias = 0.03;
 { const TB = new THREE.Box3(new THREE.Vector3(31, -1, -40), new THREE.Vector3(51, 10, -23)), bb = new THREE.Box3(); scene.traverse(o => { if (!o.isMesh || o.userData.noShadow) return; bb.setFromObject(o); if (!bb.intersectsBox(TB)) return; const m = o.material; if (!m || Array.isArray(m)) return;
   const basic = m.isMeshBasicMaterial || m.isSpriteMaterial; o.receiveShadow = o.receiveShadow || (!basic && !o.userData.decals); o.castShadow = o.castShadow || (!basic && !m.transparent && m.visible !== false && !o.userData.decals); }); }
 let moon2K = 0, shadow2 = false;
@@ -74,12 +90,17 @@ function updateMoon(dt) {
   const dawn = W.dawn && W.dawn.visible; nightSky.visible = !dawn; nightSky.userData.update(camera, dt); nightSky.userData.setDim(dim < 1 ? 0.15 : 1);
   const target = dawn ? 0 : near * dim * (game.moonGain ?? 2.5); const was = moonK; moonK += (target - moonK) * Math.min(1, dt * 3); moon.intensity = moonK;
   { const dx = Math.max(0, 33 - p.x, p.x - 49), dz = Math.max(0, -38 - p.z, p.z + 25); const nearT = Math.max(0, 1 - Math.hypot(dx, dz) / 3.5); const t2 = dawn ? 0 : nearT * dim * 2.2; moon2K += (t2 - moon2K) * Math.min(1, dt * 3); moon2.intensity = moon2K;
-    if (moon2K > 0.01 && !shadow2) { shadow2 = true; renderer.shadowMap.needsUpdate = true; } if (moon2K <= 0.01) shadow2 = false; }
+    if (moon2K > 0.01 && !shadow2) { shadow2 = true; moon2.shadow.needsUpdate = true; } if (moon2K <= 0.01) shadow2 = false; }
   if (moonK > 0.01) { const dyn = (W.clint.visible && W.clint.position.x < 18) || W.chris.visible || W.doors.some(d => Math.abs(d.angle - d.target) > 0.01 && d.x > -1 && d.x < 17 && d.z > -1 && d.z < 13);
-    if (was <= 0.01 || ++shadowTick >= (dyn ? 2 : 30)) { shadowTick = 0; renderer.shadowMap.needsUpdate = true; } } }
+    if (was <= 0.01 || ++shadowTick >= (dyn ? 2 : 30)) { shadowTick = 0; moon.shadow.needsUpdate = true; } } }
 const LIGHT_GAIN = 3.2; const POOL = 10; const pool = [];
-for (let i = 0; i < POOL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 2); scene.add(l); pool.push(l); }
+for (let i = 0; i < POOL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 2); scene.add(l); pool.push(l);
+  if (i < Q.lampShadows) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.mapSize.set(Q.lampMap, Q.lampMap); l.shadow.camera.near = 0.75; /* ignores the lamp's own shade, sconce plate, chain and cap */ l.shadow.bias = -0.002; l.shadow.normalBias = 0.04; l.shadow.radius = 2; } }
+let lampTick = 0;
 const flash = new THREE.SpotLight(0xfff2da, 0, 22, 0.52, 0.55, 1.6); flash.position.set(0.18, -0.12, 0); camera.add(flash); camera.add(flash.target); flash.target.position.set(0, -0.15, -1);
+flash.castShadow = true; flash.shadow.mapSize.set(Q.flashShadow, Q.flashShadow); flash.shadow.camera.near = 0.12; flash.shadow.camera.far = 22; flash.shadow.bias = -0.0006; flash.shadow.normalBias = 0.025; flash.shadow.radius = Q.soft ? 3 : 1;
+// volumetric-looking haze cone from the lens (only while the flashlight is on)
+const cone = makeFlashCone(0.42, 7); cone.position.copy(flash.position); cone.lookAt(new THREE.Vector3(0, -0.15, -1).add(flash.position)); camera.add(cone); cone.visible = false;
 const flashFill = new THREE.PointLight(0xfff2da, 0, 3.5, 2); camera.add(flashFill);
 const tmpV = new THREE.Vector3();
 function updateLights(dt, t) {
@@ -91,44 +112,14 @@ function updateLights(dt, t) {
   }
   const p = camera.position;
   const cands = W.vlights.filter(v => v.eff > 0.01).map(v => [v, v.pos.distanceTo(p) - v.dist * 0.35]).sort((a, b) => a[1] - b[1]);
-  for (let i = 0; i < POOL; i++) { const l = pool[i]; const c = cands[i]; if (c && c[1] < 22) { const v = c[0]; l.position.copy(v.pos); l.color.copy(v.color); l.intensity = v.eff; l.distance = v.dist; } else l.intensity = 0; }
+  const refresh = ++lampTick >= 15; if (refresh) lampTick = 0;
+  for (let i = 0; i < POOL; i++) { const l = pool[i]; const c = cands[i]; if (c && c[1] < 22) { const v = c[0]; if (l.castShadow && (l.userData.v !== v || refresh)) l.shadow.needsUpdate = true; l.userData.v = v; l.position.copy(v.pos); l.color.copy(v.color); l.intensity = v.eff; l.distance = v.dist; } else { l.intensity = 0; l.userData.v = null; } }
 }
 
-// ---------- post-processing (found-footage camera) ----------
-const SCALE = params.has('hq') ? 0.85 : 0.62;
-const rt = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, depthBuffer: true });
-const post = new THREE.ShaderMaterial({
-  uniforms: { tDiffuse: { value: rt.texture }, time: { value: 0 }, blink: { value: 0 }, noiseAmt: { value: 0.09 }, glitch: { value: 0 }, res: { value: new THREE.Vector2(1, 1) }, dead: { value: 0 }, bright: { value: 1.0 } },
-  vertexShader: 'varying vec2 vUv; void main(){ vUv=uv; gl_Position=vec4(position.xy,0.,1.); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform float time, blink, noiseAmt, glitch, dead, bright; uniform vec2 res; varying vec2 vUv;
-  float rand(vec2 c){ return fract(sin(dot(c, vec2(12.9898,78.233)))*43758.5453); }
-  void main(){
-    vec2 cc = vUv-0.5; float r2 = dot(cc,cc);
-    vec2 uv = 0.5 + cc*(1.0+0.07*r2);
-    float band = step(1.0-glitch*0.35, rand(vec2(floor(uv.y*48.0), floor(time*24.0))));
-    uv.x += band*(rand(vec2(time, floor(uv.y*48.0)))-0.5)*0.12*glitch;
-    float roll = fract(time*0.07); float rl = smoothstep(0.0,0.015,abs(vUv.y-roll)); 
-    float ca = 0.0018 + 0.009*r2 + glitch*0.012;
-    vec3 col = vec3(texture2D(tDiffuse, uv+cc*ca).r, texture2D(tDiffuse, uv).g, texture2D(tDiffuse, uv-cc*ca).b);
-    if(uv.x<0.||uv.x>1.||uv.y<0.||uv.y>1.) col=vec3(0.);
-    col *= bright;
-    col = col/(1.0+col*0.35);
-    col = pow(max(col,0.0), vec3(1.0/2.2));
-    float l = dot(col, vec3(0.299,0.587,0.114)); col = mix(vec3(l), col, 0.72);
-    col = col*vec3(0.95,1.02,0.97) + vec3(0.018,0.024,0.022);
-    col += (rand(floor(vUv*res)+fract(time*7.31)*91.0)-0.5)*noiseAmt*(1.0+glitch);
-    col *= 0.94+0.06*sin(vUv.y*res.y*3.14159);
-    col *= mix(0.97,1.0,rl);
-    col *= smoothstep(0.95,0.25,length(cc*vec2(1.0,1.15))*1.18);
-    float d = abs(vUv.y-0.5); float o = 0.5*(1.0-blink);
-    col *= 1.0 - smoothstep(o-0.06, o, d);
-    col = mix(col, vec3(rand(vUv*res+time)*0.35), dead);
-    gl_FragColor = vec4(col,1.0);
-  }`, depthTest: false, depthWrite: false,
-});
-const postScene = new THREE.Scene(); const postCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-postScene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), post));
-function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); rt.setSize(Math.floor(w * SCALE), Math.floor(h * SCALE)); post.uniforms.res.value.set(w * SCALE, h * SCALE); }
+// ---------- post-processing: GTAO + bloom + ACES output + found-footage camcorder grade (post.js) ----------
+const PP = makePost(renderer, scene, camera, Q); const post = PP.uniforms ? { uniforms: PP.uniforms } : null;
+if (PP.gtao) { const r0 = PP.gtao.render.bind(PP.gtao); PP.gtao.render = (...a) => { const v = cone.visible; cone.visible = false; r0(...a); cone.visible = v; }; }
+function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); PP.resize(w, h); const dr = window.game && window.game.drive; if (dr && dr.camera) { dr.camera.aspect = w / h; dr.camera.updateProjectionMatrix(); } }
 addEventListener('resize', resize); resize();
 
 // ---------- player ----------
@@ -226,12 +217,27 @@ addEventListener('mousemove', e => { if (game.state !== 'play' || document.point
 canvas.addEventListener('click', () => { if (game.state === 'play' && document.pointerLockElement !== canvas) game.lockPointer(); });
 document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && game.state === 'play' && !params.has('nolock')) pause(true); });
 function pause(v) { if (v) { game.state = 'pause'; $('pause').classList.remove('hidden'); } else { $('pause').classList.add('hidden'); game.state = 'play'; game.lockPointer(); } }
-function begin(night = 1) { game.night = night; game.story.setNight(night); sound.init();
+// night-one opening: the drive in to work (drive.js). Only from the title button; restarts / retries / tests that call begin() go straight to the dock.
+const drive = game.drive = new Drive(game, P, Q, params.get('dock') || 'a', MD); /* ?dock=a|b: the loading-dock location is still an open question (drive.js DOCKS) */ if (params.has('drivespeed')) drive.speedMul = +params.get('drivespeed') || 1;
+function startDrive(then) { game.state = 'drive'; $('hud').classList.add('hidden'); $('driveskip').classList.remove('hidden'); $('driveskip').style.opacity = 0;
+  drive.build(); drive.camera.aspect = innerWidth / innerHeight; drive.camera.updateProjectionMatrix(); drive.snd = sound.engine(); sound.traffic(0.025); sound.owlLoop(new THREE.Vector3(-40, 12, 60), 0.05);
+  post.uniforms.bright.value = 1.25; drive.start(() => { post.uniforms.bright.value = 1; $('driveskip').classList.add('hidden'); $('hud').classList.remove('hidden'); game.state = 'play'; game.lockPointer(); post.uniforms.glitch.value = 0.6; then(); }); }
+game.startDrive = startDrive;
+game.driveShot = u => { drive.build(); drive.camera.aspect = innerWidth / innerHeight; drive.camera.updateProjectionMatrix(); drive.preview(u); post.uniforms.bright.value = 1.25; game.state = 'driveshot'; $('hud').classList.add('hidden'); };
+function begin(night = 1, opts = {}) { game.night = night; game.story.setNight(night); sound.init();
   if (night === 2) sound.loadVoices(N2_LINES, 'audio/n2/'); else { sound.loadVoices(CLINT_LINES, 'audio/clint/'); sound.loadVoices(DEE_LINES); sound.loadVoices(CHRIS_LINES, 'audio/chris/'); }
   try { sessionStorage.removeItem('rizzo-next'); } catch (e) {}
-  $('title').classList.add('hidden'); $('hud').classList.remove('hidden'); game.state = 'play'; game.lockPointer(); game.story.start(); }
+  $('title').classList.add('hidden');
+  if (night === 1 && opts.drive && !params.has('nodrive')) { startDrive(() => game.story.start()); return; }
+  $('hud').classList.remove('hidden'); game.state = 'play'; game.lockPointer(); game.story.start(); }
 game.begin = begin; game.N2_LINES = N2_LINES;
-$('start').onclick = () => begin(1);
+$('start').onclick = () => begin(1, { drive: true });
+addEventListener('keydown', e => { if (game.state === 'drive') { e.preventDefault(); drive.skip(); } }, true);
+addEventListener('pointerdown', () => { if (game.state === 'drive') drive.skip(); }, true);
+// graphics quality: title select reloads straight away; pause select is saved and applies next load
+{ const q1 = $('quality'), q2 = $('quality2'); if (q1) { q1.value = q2.value = Q.setting; $('qnow').textContent = Q.setting === 'auto' ? `(auto: ${Q.name.toUpperCase()})` : '';
+  q1.onchange = () => { saveQuality(q1.value); const u = new URL(location.href); u.searchParams.delete('q'); location.replace(u.href); };
+  q2.onchange = () => { saveQuality(q2.value); q1.value = q2.value; game.hud.toast('Graphics: ' + q2.value.toUpperCase() + ' (applies on next load)'); }; } }
 $('night2').onclick = () => begin(2);
 // Night 2 unlocks after you finish night one (or ?n2 for testing). The end card can send you straight to it (reload, then the title offers it first).
 { let unlocked = params.has('n2'), next = null; try { unlocked = unlocked || localStorage.getItem('rizzo-n1-done') === '1'; next = sessionStorage.getItem('rizzo-next'); } catch (e) {}
@@ -259,14 +265,17 @@ function frame(dtOverride) {
     $('sprintfill').style.width = (player.stamina * 100) + '%';
     if (hud.toastT > 0) { hud.toastT -= dt; if (hud.toastT <= 0) $('toast').style.opacity = 0; }
   } else if (game.state === 'shots') { camera.position.set(player.pos.x, player.pos.y + EYE, player.pos.z); camera.rotation.set(player.pitch, player.yaw, 0); $('clock').textContent = fmtTime(game.time); } else if (game.state === 'title' || game.state === 'pause') { camera.rotation.set(player.pitch, player.yaw, 0); if (game.state === 'title') { camera.position.set(player.pos.x, player.pos.y + EYE, player.pos.z); } }
+  if (game.state === 'drive' || game.state === 'driveshot') { if (game.state === 'drive') { drive.update(dt); const sk = $('driveskip'); if (drive.t > 1 && sk) sk.style.opacity = 0.55; }
+    post.uniforms.time.value = t; post.uniforms.glitch.value = Math.max(0, post.uniforms.glitch.value - dt * 1.5); if (game.noRender) return;
+    const rp = PP.composer.passes[0]; rp.scene = drive.scene; rp.camera = drive.camera; if (PP.gtao) PP.gtao.enabled = false; PP.render(); rp.scene = scene; rp.camera = camera; if (PP.gtao) PP.gtao.enabled = true; return; }
   game.story.always && game.story.always(dt);
-  flash.intensity = game.flashOn ? 14 * (0.92 + Math.random() * 0.03) : 0; flashFill.intensity = game.flashOn ? 0.35 : 0;
-  updateLights(dt, t); updateOutdoor(dt); updateMoon(dt);
+  flash.intensity = game.flashOn ? 14 * (0.92 + Math.random() * 0.03) : 0; flashFill.intensity = game.flashOn ? 0.35 : 0; flash.shadow.autoUpdate = !!game.flashOn; cone.visible = Q.cone && !!game.flashOn; cone.material.uniforms.amt.value = 0.05 * (game.flashOn ? 1 : 0);
+  updateLights(dt, t); updateOutdoor(dt); updateMoon(dt); setEnvLevel(P, Math.min(1.2, hemi.intensity * 1.6 + (game.dark ? 0 : 0.15)));
   sound.updateListener(camera);
   post.uniforms.time.value = t; post.uniforms.glitch.value = Math.max(0, post.uniforms.glitch.value - dt * 1.5);
   game.shake = Math.max(0, game.shake - dt * 2);
   if (game.noRender) return;
-  renderer.setRenderTarget(rt); renderer.render(scene, camera); renderer.setRenderTarget(null); renderer.render(postScene, postCam);
+  PP.render();
 }
 function loop() { frame(); requestAnimationFrame(loop); }
 game.frame = frame;

@@ -68,8 +68,20 @@ No 173 on night two. Lady DuBose's portrait is an original procedural painting g
 
 ## Credits / licensing
 - SCP-173 concept from the SCP Wiki (https://scp-wiki.wikidot.com/scp-173), CC BY-SA 3.0. Fan work.
-- The statue here is an original design (not the original sculpture). All geometry, textures (canvas-generated) and
+- The statue here is an original design (not the original sculpture). All geometry, pattern textures (canvas-generated) and
   sounds (WebAudio-synthesized, plus Dee's generated radio voice) are original and created in code. No assets from any other game.
+- Realistic pass: surface textures (brick, wood, plaster, carpet/paper fibre, concrete, asphalt...) and the reflection HDRI are CC0 from
+  Poly Haven and ambientCG; every asset and link is listed in `CREDITS.md`. Graphics quality (Low / Medium / High) is auto-detected and
+  can be changed on the title screen (saved in localStorage; `?q=low|medium|high` overrides).
+- Real 3D models: furniture and fixtures (armchairs, dining chairs, bar stools, nightstands, consoles, chandeliers, hanging lanterns,
+  potted plants, lamp posts, wall packs, condensers, dock lights) are CC0 Poly Haven models, meshopt + WebP compressed in `models/1k` (High) and
+  `models/512` (Low / Medium); the old primitives stay as invisible colliders, so gameplay is unchanged. `?nomodels` falls back to the primitives.
+  Drive-in trees are generated at load by ez-tree (MIT) with CC0 bark and original leaf cards. SCP-173 and the portrait stay original geometry.
+  First load is about 10 MB (Low), 12 MB (Medium) or 30 MB (High).
+- Night-one opening: a skippable drive in from Meadowmont Lane (divided boulevard, entrance sign, brick gatehouse) up DuBose Home Lane past the
+  big lot, Loudermilk Hall (left), the DuBose Home, then McLean Hall (left) and the hotel's south portico and east wing, round to the loading dock (`src/drive.js`). Layout from the Rizzo
+  Center directions / property map, aerial and street-level survey; DuBose details from its National Register nomination. The dock location
+  is unconfirmed: `DOCKS` in `src/drive.js` holds two candidates (`?dock=a` hotel north service area, default; `?dock=b` stable yard). `?nodrive` skips it.
 - Dee's voice: synthetic, generated offline with Piper TTS (voice `en_US-kristin-medium`, trained on public-domain LibriVox
   audio). Radio lines are radio-processed; her in-person lines at the front desk use a light room treatment instead (no radio hiss).
   Not a recording or clone of any real person. Files in `audio/dee/` (d* = radio, l* = in person), map in `src/dee-lines.js`.
@@ -88,6 +100,8 @@ No 173 on night two. Lady DuBose's portrait is an original procedural painting g
 - `node walk.mjs`: headless end-to-end test of the whole shift (Clint → clock-in → WOs → DuBose → death/retry → breaker → sewing room haunt → slam → death/retry E → hide/peek → McLean WO-4474 → death/retry F → 6:51 front desk → radio + keys → blackout → death/retry G → chase → MDP-1 → clock-out (early clock-out refused) → blackout + humming → Chris → walk out into the sunrise → end card).
 - `node clint-test.mjs`: focused test of the 10:58 opening (Clint on the dock, clock-in held, grumble, exit through the lot door, clock-in opens, 7/7 takes voiced). `SHOTS=1` writes `screenshots/clint-*.png`.
 - `node ending-test.mjs`: focused test of the 6:51 ending (desk state, turn-in, Merry Christmas, blackout threshold, no answer from Dee, flicker + song, fair-bot run, MDP-1 is not the end, clock-out, full blackout + humming, Chris (look, 7/7 voiced lines), lot door, sunrise, end card, checkpoint G retries). `SHOTS=1` writes `screenshots/ending-*.png`. `URL=` picks the server.
+- `node drive-test.mjs`: the drive-in opening plays from the title button (captions, HUD hidden), hands off to Clint on the dock, ignores input in the first second, skips on any key / click after that; restarts skip it.
+- `node audit-dump.mjs /tmp/a.json [night]` + `python3 audit-check.py /tmp/a.json`: prop-placement audit (`?audit`).
 - `node voice-fallback-test.mjs`: every mp3 404s: radio lines squelch; Clint, Dee in person and Chris show subtitles only, with no radio hiss and no soft-lock.
 - Night one: Lady DuBose's haunt is audio + atmosphere only: an original synthesized hummed lullaby (not any existing song/carol), a single short distant cry, cold, an empty bar, slamming doors. Nothing is shown. The same lullaby follows 173 during the 6:51 blackout, and plays once more in the dark after you clock out.
 - Night two voices (`audio/n2/`, map in `src/n2-lines.js`): Dee = Piper `en_US-kristin-medium` (radio-processed), Clint = Piper `en_US-joe-medium` (in person). Synthetic; not recordings or clones of anyone. Lady DuBose's hum is an original synthesized tune.

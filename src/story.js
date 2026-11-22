@@ -154,6 +154,7 @@ export class Story {
     s.hum(new THREE.Vector3(5, 4.6, 6), 0.05); s.hum(new THREE.Vector3(11.5, 4.6, 4), 0.05); s.hum(new THREE.Vector3(3, 2.6, -2.5), 0.035);
     s.hum(new THREE.Vector3(9.2, 2.9, -6), 0.03); s.hum(new THREE.Vector3(9.2, 2.9, -18), 0.04); s.hum(new THREE.Vector3(9.2, 2.9, -26), 0.03); s.hum(new THREE.Vector3(16, 2.7, -27.5), 0.03);
     s.drone(W.anchors.ice, 0.09); this.dripLoop = s.drip(W.anchors.ice);
+    if (!this._nightBed) { this._nightBed = true; s.hvac(new THREE.Vector3(12, 8.2, -1), 0.05); s.traffic(0.025); s.owlLoop(new THREE.Vector3(-40, 12, 60), 0.05); } /* outdoor night bed: rooftop HVAC over the dock, NC-54 through the trees, a barred owl */
     this.clockLoop = s.clock(W.anchors.clock); this.tv = s.staticLoop(W.anchors.tv, 0.07); this.tvOn = true;
     this.scrape = s.statueLoop(); this.rattleT = 6;
     this.setGroup('dubose', true, 0.7, 0.02);
