@@ -789,7 +789,15 @@ export class Story {
     this.updateBlink(dt);
     this.updateClint(dt); this.updateSmoke(dt); this.updateChris(dt);
     // doors animate
-    for (const d of W.doors) { const tgt = d.peekA && !d.open ? d.peekA : d.target; if (d.open) d.peekA = 0; d.angle += (tgt - d.angle) * Math.min(1, dt * (d.peekA ? 9 : 7)); d.pivot.rotation.y = d.angle; d.pivot.updateMatrixWorld(true); }
+    // doors swing on a damped hinge spring (a little overshoot, then settle); peeking keeps its direct crack. A closing door only becomes
+    // solid again once it is nearly shut and the player is clear of the frame, then latches with a click.
+    { const pp = this.g.player.pos; for (const d of W.doors) { const tgt = d.peekA && !d.open ? d.peekA : d.target; if (d.open) d.peekA = 0;
+      if (d.peekA) { d.angle += (tgt - d.angle) * Math.min(1, dt * 9); d.av = 0; }
+      else { const h = Math.min(dt, 0.05), k = 34, c = 8.2; const av0 = d.av || 0; d.av = av0 + ((tgt - d.angle) * k - av0 * c) * h; d.angle += d.av * h; if (Math.abs(tgt - d.angle) < 0.002 && Math.abs(d.av) < 0.01) { d.angle = tgt; d.av = 0; } }
+      d.pivot.rotation.y = d.angle; d.pivot.updateMatrixWorld(true);
+      if (d.closing && !d.open) { const c = d.col, inside = pp.x > c.x0 - 0.25 && pp.x < c.x1 + 0.25 && pp.z > c.z0 - 0.25 && pp.z < c.z1 + 0.25;
+        if (Math.abs(d.angle) < 0.12 && !inside) { c.disabled = false; d.closing = false; W.sound && W.sound.latch && W.sound.latch(new THREE.Vector3(d.x, (d.pivot.position.y || 0) + 1, d.z)); } }
+      else if (d.open) d.closing = false; } }
     // scheduled beats (story time, so they pause with the game)
     if (!this.dying) for (let i = this.timers.length - 1; i >= 0; i--) { const tm = this.timers[i]; tm.t -= dt; if (tm.t <= 0) { this.timers.splice(i, 1); tm.fn(); } }
     this.updatePeek(dt);

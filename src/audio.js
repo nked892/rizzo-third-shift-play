@@ -102,12 +102,47 @@ export class Sound {
     return { p, g, setPos: pos => this.setPos(p, pos), set: v => g.gain.setTargetAtTime(v, this.t, v > 0.01 ? 0.01 : 0.06) };
   }
   // ---- one shots ----
+  // footsteps by surface (immersion pass): heel strike + toe roll, randomised per step; gravel/asphalt add grit, carpet is a soft thud.
+  // [heel band Hz, Q, peak, release, body thump Hz, grit]
   step(surface, vol = 1) {
-    const s = { concrete: [1700, 1.1, 0.16, 0.05], carpet: [420, 0.7, 0.10, 0.09], wood: [900, 1.6, 0.17, 0.07], brick: [1300, 1, 0.14, 0.06], tile: [2600, 1.5, 0.12, 0.04], metal: [2200, 3, 0.16, 0.12] }[surface] || [1500, 1, 0.12, 0.05];
-    this.burst({ f: s[0] * (0.85 + Math.random() * 0.3), q: s[1], peak: s[2] * vol, rel: s[3] });
-    this.tone({ f: surface === 'wood' ? 140 : 90, f2: 50, peak: 0.08 * vol, hold: 0, rel: 0.08 });
+    const S = { concrete: [1700, 1.1, 0.16, 0.05, 90, 0.2], asphalt: [1300, 0.9, 0.13, 0.05, 80, 0.5], carpet: [420, 0.7, 0.09, 0.09, 75, 0], wood: [900, 1.6, 0.17, 0.07, 140, 0],
+      marble: [3000, 2.2, 0.15, 0.09, 110, 0], tile: [2600, 1.5, 0.12, 0.05, 100, 0], brick: [1300, 1, 0.14, 0.06, 95, 0.35], gravel: [2200, 0.6, 0.1, 0.12, 70, 1], metal: [2200, 3, 0.16, 0.12, 120, 0] };
+    const s = S[surface] || S.concrete; const r = () => 0.85 + Math.random() * 0.3, t = this.t;
+    this.burst({ f: s[0] * r(), q: s[1], peak: s[2] * vol * r(), rel: s[3], t0: t });
+    this.burst({ f: s[0] * 1.4 * r(), q: s[1] * 0.8, peak: s[2] * 0.45 * vol, rel: s[3] * 0.8, t0: t + 0.055 + Math.random() * 0.02 });   // toe
+    this.tone({ f: s[4] * r(), f2: 45, peak: (surface === 'carpet' ? 0.06 : 0.08) * vol, hold: 0, rel: 0.08, t0: t });
+    if (surface === 'marble' || surface === 'tile') this.burst({ f: 4200, q: 8, peak: 0.025 * vol, a: 0.01, hold: 0.02, rel: 0.25, t0: t + 0.01 });  // hard-room ring
+    if (s[5]) for (let i = 0; i < 2 + Math.floor(s[5] * 4); i++) this.burst({ f: 3000 + Math.random() * 3000, q: 3, peak: 0.03 * s[5] * vol, rel: 0.02, t0: t + Math.random() * 0.09 });
     if (surface === 'wood' && Math.random() < 0.12) this.creak(0.05);
   }
+  latch(pos) { const p = this.panner(pos, 1.5, 1.4); this.burst({ f: 2600, q: 7, peak: 0.22, rel: 0.03, dest: p }); this.burst({ f: 900, q: 2, peak: 0.18, rel: 0.06, dest: p, t0: this.t + 0.025 }); }
+  // ---- room ambience beds (immersion pass). One bed per kind, crossfaded by setAmbience(kind) as the player moves:
+  // guest = supply-air hiss + faint ballast hum; house = DuBose room tone, the old house settling, radiator ticks;
+  // back = boiler rumble + pipe knocks (back of house); outside = wind gusts. All synthesised here.
+  ambBeds() {
+    if (this.beds || !this.ctx) return this.beds; const C = this.ctx; const B = this.beds = {};
+    const bed = (fn) => { const g = C.createGain(); g.gain.value = 0; g.connect(this.master); fn(g); return g; };
+    B.guest = bed(g => { const n = this.noiseSrc(); const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 0.4; const ng = C.createGain(); ng.gain.value = 0.035; n.connect(bp); bp.connect(ng); ng.connect(g); n.start();
+      const o = C.createOscillator(); o.frequency.value = 120; const og = C.createGain(); og.gain.value = 0.006; o.connect(og); og.connect(g); o.start(); });
+    B.house = bed(g => { const n = this.noiseSrc(this.brown); const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; const ng = C.createGain(); ng.gain.value = 0.06; n.connect(lp); lp.connect(ng); ng.connect(g); n.start(); });
+    B.back = bed(g => { const n = this.noiseSrc(this.brown); const lp = C.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 110; const ng = C.createGain(); ng.gain.value = 0.16; n.connect(lp); lp.connect(ng); ng.connect(g); n.start();
+      const o = C.createOscillator(); o.type = 'triangle'; o.frequency.value = 31; const og = C.createGain(); og.gain.value = 0.02; o.connect(og); og.connect(g); o.start(); });
+    B.outside = bed(g => { const n = this.noiseSrc(this.brown); const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 420; bp.Q.value = 0.6; const ng = C.createGain(); ng.gain.value = 0.05; n.connect(bp); bp.connect(ng); ng.connect(g); n.start();
+      const lfo = C.createOscillator(); lfo.frequency.value = 0.09; const lg = C.createGain(); lg.gain.value = 0.035; lfo.connect(lg); lg.connect(ng.gain); lfo.start();
+      const l2 = C.createOscillator(); l2.frequency.value = 0.13; const l2g = C.createGain(); l2g.gain.value = 220; l2.connect(l2g); l2g.connect(bp.frequency); l2.start(); });
+    return B;
+  }
+  setAmbience(kind, listener) {
+    const B = this.ambBeds(); if (!B) return; const t = this.t;
+    if (kind !== this._amb) { this._amb = kind; const V = { guest: 1, house: 1, back: 1, outside: 1 }; for (const [k, g] of Object.entries(B)) g.gain.setTargetAtTime(k === kind ? V[k] : 0, t, 1.2); }
+    // occasional positional one-shots near the listener: the house settling, radiators ticking, pipes knocking out back
+    this._ambT = (this._ambT ?? 4) - 0.25; if (this._ambT > 0 || !listener) return; this._ambT = 6 + Math.random() * 14;
+    const off = new listener.constructor(listener.x + (Math.random() - 0.5) * 10, listener.y + 1 + Math.random() * 2, listener.z + (Math.random() - 0.5) * 10);
+    if (kind === 'house') { if (Math.random() < 0.55) this.creak(0.035 + Math.random() * 0.03, this.panner(off, 3, 1)); else this.ticks(off, 3 + Math.floor(Math.random() * 6)); }
+    else if (kind === 'back') this.knock(off);
+  }
+  ticks(pos, n) { const p = this.panner(pos, 2, 1.2); for (let i = 0; i < n; i++) this.burst({ f: 3200 + Math.random() * 800, q: 9, peak: 0.05, rel: 0.015, dest: p, t0: this.t + i * (0.18 + Math.random() * 0.5) }); }
+  knock(pos) { const p = this.panner(pos, 3, 1); for (let i = 0; i < 2 + Math.floor(Math.random() * 3); i++) this.burst({ f: 260 + Math.random() * 120, q: 3, peak: 0.12, rel: 0.09, dest: p, t0: this.t + i * 0.16, buf: this.brown }); }
   creak(vol = 0.08, dest) { const C = this.ctx; const o = C.createOscillator(); o.type = 'sawtooth'; const t = this.t; o.frequency.setValueAtTime(70 + Math.random() * 30, t); o.frequency.linearRampToValueAtTime(110 + Math.random() * 60, t + 0.5);
     const bp = C.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 900; bp.Q.value = 6; const g = C.createGain(); o.connect(bp); bp.connect(g); g.connect(dest || this.master); this.env(g, 0.08, vol, 0.3, 0.25); o.start(); o.stop(t + 0.8); }
   door(pos, opening) { const p = this.panner(pos, 2, 1.2); this.burst({ f: 1800, q: 4, peak: 0.25, rel: 0.05, dest: p }); if (opening) this.creak(0.12, p); else setTimeout(() => { this.burst({ f: 300, q: 1, peak: 0.6, rel: 0.12, dest: p, buf: this.brown }); this.burst({ f: 2000, q: 5, peak: 0.2, rel: 0.05, dest: p }); }, 280); }

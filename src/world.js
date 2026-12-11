@@ -12,7 +12,7 @@ import { placeModel } from './models.js';
 
 const TH = 0.1; // wall thickness per side
 
-export function buildWorld(scene, T, MD = null) {
+export function buildWorld(scene, T, MD = null, opts = {}) {
   const W = { MD, colliders: [], occluders: [], interact: [], vlights: [], doors: [], heights: [], surfaces: [], anchors: {}, groups: {}, sounds: [], scene, rooms: [] };
 
   // ---------- materials ----------
@@ -42,6 +42,9 @@ export function buildWorld(scene, T, MD = null) {
   // real 3D models pass (models.js): place a CC0 glTF clone; hideFrom() hides the primitive stand-ins built since a mark (their colliders stay)
   const mdl = (id, o) => MD && MD[id] ? placeModel(MD, id, { scene, ...o }) : null; W.mdl = mdl;
   const hideFrom = n => { for (const m of childrenFrom(n)) m.visible = false; };
+  // showpiece pass (showpiece.js): when the baked Blender interiors load, the primitive DuBose shell is hidden; colliders, heights, doors and anchors stay
+  const SP = !!opts.showpiece; W.showpiece = SP;
+  const ghost = fn => { const n0 = scene.children.length; fn(); if (SP) for (const o of scene.children.slice(n0)) if ((o.isMesh || o.isGroup) && !o.userData.keep) { o.visible = false; o.userData.ghost = true; } };
 
   // ---------- geometry helpers ----------
   function boxGeo(w, h, d, s) {
@@ -162,7 +165,7 @@ export function buildWorld(scene, T, MD = null) {
     const D = { pivot, panel, axis, w, x, z, col, open: false, angle: 0, target: 0, swing: o.swing || 1, locked: !!o.locked, key: o.key, name: o.name || 'door', broken: false, onOpen: o.onOpen, lockedMsg: o.lockedMsg,
       sturdy: !o.breakable, peekA: 0 }; // sturdy doors hold: 173 pounds, then backs off (see Story.bash). peekA = cracked-open angle while peeking
     W.colliders.push(col); D.colIdx = W.colliders.length - 1;
-    D.setOpen = (v, snd = true) => { D.open = v; D.target = v ? D.swing * 1.75 : 0; col.disabled = v; if (snd && W.sound) W.sound.door(new THREE.Vector3(x, y + 1, z), v); if (v && D.onOpen) D.onOpen(D); };
+    D.setOpen = (v, snd = true) => { D.open = v; D.target = v ? D.swing * 1.75 : 0; if (v) col.disabled = true; else D.closing = true; /* collider returns once the leaf is nearly shut (story.js) */ if (snd && W.sound) W.sound.door(new THREE.Vector3(x, y + 1, z), v); if (v && D.onOpen) D.onOpen(D); };
     W.doors.push(D);
     W.interact.push({ mesh: panel, door: D, range: 2.2,
       prompt: () => D.broken ? null : (D.locked && !(D.key && W.has && W.has(D.key))) ? (D.lockedMsg || 'Locked') : (D.open ? 'Close' : 'Open'),
@@ -389,7 +392,7 @@ export function buildWorld(scene, T, MD = null) {
       const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
     const A = L(asph, 4); const lotX0 = 16, lotX1 = 50, lotZ0 = 0, lotZ1 = 36;
     box(lotX0, -0.1, lotZ0, lotX1, 0, lotZ1, A, { solid: false }); box(-20, -0.12, 12, lotX0, -0.02, 60, A, { solid: false }); box(lotX0, -0.12, lotZ1, 90, -0.02, 70, L(T.hedge, 3, 0x4a5a3a), { solid: false }); box(lotX1, -0.12, -40, 180, -0.02, lotZ1, L(T.hedge, 3, 0x4a5a3a), { solid: false }); box(90, -0.12, lotZ1, 180, -0.02, 90, L(T.hedge, 3, 0x4a5a3a), { solid: false });
-    W.surfaces.push({ x0: lotX0, x1: lotX1, z0: lotZ0, z1: lotZ1, s: 'concrete' });
+    W.surfaces.push({ x0: lotX0, x1: lotX1, z0: lotZ0, z1: lotZ1, s: 'asphalt' });
     // the building behind you: McLean's back wall (brick, dark windows) and the dock's outside face, a roofline, a few vents
     const brick = L(T.brick, 1.2, 0x9a8a80); box(lotX0, 0, -0.6, lotX1 + 6, 7.5, -0.05, brick); box(lotX0 - 0.2, 7.5, -0.8, lotX1 + 6, 7.8, 0.1, M.darkSteel, { solid: false });
     for (let x = 19; x < lotX1 + 4; x += 3.4) { for (const y of [2.0, 5.0]) { deco(x - 0.6, y - 0.75, -0.06, x + 0.6, y + 0.75, -0.02, M.nightGlass); deco(x - 0.68, y - 0.83, -0.08, x + 0.68, y - 0.75, 0.0, M.trim); } }
@@ -752,16 +755,20 @@ export function buildWorld(scene, T, MD = null) {
   // =====================================================================
   const DY = 0.34;
   W.groups.dubose = [];
+  ghost(() => {
   room({ x0: 48, z0: -33, x1: 66, z1: -30, h: 3.4, ceil: M.trim, wall: M.damask, wains: M.wains, base: M.black, crown: true, casing: M.pine, /* NRHP: bold French paper, raised-panel wainscot, black baseboard */ open: { w: [[-32.1, -30.9, 2.3]], n: [[54, 55.2, 2.3]], s: [[59, 60.2, 2.3]], e: [[-33, -30, 3.0]] } });
   box(48, -0.1, -33, 51.4, 0, -30, M.hardwood, { solid: false }); box(51.4, -0.1, -33, 51.6, 0.17, -30, M.trim, { solid: false }); deco(51.4, 0.16, -33, 51.62, 0.18, -30, M.hardwood);
   box(51.6, -0.1, -33, 66, DY, -30, M.hardwood, { solid: false }); deco(51.6, DY - 0.01, -33, 51.82, DY + 0.005, -30, M.hardwood);
+  });
   W.heights.push({ x0: 48, x1: 66, z0: -33, z1: -30, f: (x) => x < 51.4 ? 0 : x < 51.6 ? 0.17 : DY });
-  W.surfaces.push({ x0: 48, x1: 66, z0: -33, z1: -30, s: 'wood' });
+  W.surfaces.push({ x0: 48, x1: 66, z0: -33, z1: -30, s: 'wood' }); W.surfaces.push({ x0: 48, x1: 51.4, z0: -33, z1: -30, s: 'marble' }); /* marble vestibule */
   W.doors.duboseDoor = door(48.05, -31.5, 'z', 1.2, { swing: 1, mat: M.trim, locked: true, key: 'DuBose key', lockedMsg: 'Locked. DuBose key is in the key cabinet.', name: 'dubose', breakable: true });
   // the enfilade: pine-cased doorways crossing the hall at x=51.5, 56.5, 61.5 (you look straight through all three)
+  ghost(() => {
   for (const x of [51.5, 56.5, 61.5]) { const y0 = x < 51.6 ? 0 : DY;
     box(x - 0.15, 0, -33, x + 0.15, 3.4, -32.25, M.cream); box(x - 0.15, 0, -30.75, x + 0.15, 3.4, -30, M.cream); box(x - 0.15, y0 + 2.45, -32.25, x + 0.15, 3.4, -30.75, M.cream);
     for (const s of [-1, 1]) { deco(x - 0.2, y0, -32.35, x + 0.2, y0 + 2.57, -32.25, M.pine); deco(x - 0.2, y0, -30.75, x + 0.2, y0 + 2.57, -30.65, M.pine); } deco(x - 0.2, y0 + 2.45, -32.35, x + 0.2, y0 + 2.6, -30.65, M.pine); }
+  });
   // an open pine door leaf folded back at the first doorway
   { const g = new THREE.Group(); g.position.set(51.75, DY, -32.88); g.rotation.y = -0.08; scene.add(g); box(0, 0, -0.03, 1.4, 2.4, 0.03, M.pine, { parent: g, solid: false, occ: false }); }
   for (const x of [50, 54.2, 59, 64]) { const v = light(x, 2.6, -31.5, 0xffc480, 2.4, { dist: 9, group: 'dubose', flicker: x === 59 ? 0.08 : 0 }); lantern(x, 2.55 + (x < 51 ? 0 : DY), -31.5, v); }
@@ -770,25 +777,27 @@ export function buildWorld(scene, T, MD = null) {
   picture(52.77, 1.9, -32.9, 'n', 0.5, 0.65, 25); picture(59.0, 1.9, -32.9, 'n', 0.5, 0.65, 40); picture(63.5, 1.9, -30.1, 's', 0.8, 0.6, 200); picture(57.77, 1.9, -30.1, 's', 0.5, 0.65, 15);
   { // knotty pine bookcase in the vestibule (foreground of the classic view)
     solidDeco(48.2, 0, -32.95, 50.4, 2.3, -32.55, M.pine); for (let s = 0; s < 5; s++) deco(48.3, 0.15 + s * 0.44, -32.56, 50.3, 0.53 + s * 0.44, -32.55, M.books); }
-  { const vm = L(T.concrete, 1, 0xffffff); vm.userData.cat = 'marble'; deco(48.02, 0.001, -32.98, 51.38, 0.009, -30.02, vm); } /* marble-paved vestibule (NRHP) */
+  ghost(() => { const vm = L(T.concrete, 1, 0xffffff); vm.userData.cat = 'marble'; deco(48.02, 0.001, -32.98, 51.38, 0.009, -30.02, vm); }); /* marble-paved vestibule (NRHP) */
   W.anchors.duboseEntry = new THREE.Vector3(49, 0, -31.5); W.anchors.enfiladeEnd = new THREE.Vector3(50.3, 0, -31.5);
 
   // LIBRARY x[50,62] z[-40,-33] — knotty pine paneling
+  ghost(() => {
   room({ x0: 50, z0: -40, x1: 62, z1: -33, y: DY, h: 3.4, floor: M.hardwood, ceil: M.trim, wall: M.pine, crown: true, casing: M.pine, base: M.pine, open: { s: [[54, 55.2, 2.3]] }, surface: 'wood' });
   for (let i = 0; i < 4; i++) { const x0 = 51.5 + i * 2.5; solidDeco(x0, DY, -39.9, x0 + 2.2, DY + 2.8, -39.5, M.pine); for (let s = 0; s < 6; s++) deco(x0 + 0.08, DY + 0.15 + s * 0.44, -39.51, x0 + 2.12, DY + 0.53 + s * 0.44, -39.5, M.books); }
   { const flute = L(T.pine, 0.9, 0x6a4a30); for (const px of [51.35, 53.85, 56.35, 58.85, 61.35]) { solidDeco(px - 0.12, DY, -39.95, px + 0.12, DY + 2.82, -39.42, M.pine, { occ: false });
       for (const f of [-0.06, 0, 0.06]) deco(px + f - 0.012, DY + 0.35, -39.425, px + f + 0.012, DY + 2.6, -39.415, flute);
       deco(px - 0.17, DY + 2.82, -39.97, px + 0.17, DY + 2.95, -39.38, M.pine); deco(px - 0.2, DY + 2.74, -39.4, px - 0.12, DY + 2.86, -39.36, M.pine); deco(px + 0.12, DY + 2.74, -39.4, px + 0.2, DY + 2.86, -39.36, M.pine); }
     deco(51.1, DY + 2.95, -39.98, 61.6, DY + 3.3, -39.36, M.pine); deco(51.1, DY + 3.3, -39.98, 61.6, DY + 3.36, -39.3, M.pine); } /* entablature across the bookcase wall */
-  { const bm = L(T.concrete, 1, 0x34302a); bm.userData.cat = 'marble'; fireplace(50.1, -36.5, 'w', DY, { surround: bm }); } /* NRHP: black-gold marble bolection surround */ armchair(52.2, -35.2, faceTo(52.2, -35.2, 50.1, -36.5), M.leather, DY); armchair(52.2, -37.8, faceTo(52.2, -37.8, 50.1, -36.5), M.leather, DY); /* both turned to the hearth */ rug(51.5, -38.5, 56.5, -34.2, DY);
+  { const bm = L(T.concrete, 1, 0x34302a); bm.userData.cat = 'marble'; fireplace(50.1, -36.5, 'w', DY, { surround: bm }); } /* NRHP: black-gold marble bolection surround */ });
+  armchair(52.2, -35.2, faceTo(52.2, -35.2, 50.1, -36.5), M.leather, DY); armchair(52.2, -37.8, faceTo(52.2, -37.8, 50.1, -36.5), M.leather, DY); /* both turned to the hearth */ rug(51.5, -38.5, 56.5, -34.2, DY);
   solidDeco(57, DY, -37, 59, DY + 0.75, -35.8, M.mahogany);
   { const v = light(58, DY + 1.4, -36.4, 0xffb060, 1.4, { dist: 7, group: 'dubose' }); const g = glowMat(0xffd090); cyl(58, DY + 0.75, -36.4, 0.03, 0.4, M.brass); const sh = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 0.25, 10), g); sh.position.set(58, DY + 1.25, -36.4); scene.add(sh); v.fixtures.push(g); }
 
   // DINING ROOM x[50,62] z[-30,-22] — blue & white stripes, chandelier, white tablecloths
-  room({ x0: 50, z0: -30, x1: 62, z1: -22, y: DY, h: 3.4, floor: M.hardwood, ceil: M.trim, wall: M.stripe, wains: M.wains, crown: true, casing: M.trim, open: { n: [[59, 60.2, 2.3]], e: [[-25, -23.8, 2.2]] }, surface: 'wood' });
+  ghost(() => room({ x0: 50, z0: -30, x1: 62, z1: -22, y: DY, h: 3.4, floor: M.hardwood, ceil: M.trim, wall: M.stripe, wains: M.wains, crown: true, casing: M.trim, open: { n: [[59, 60.2, 2.3]], e: [[-25, -23.8, 2.2]] }, surface: 'wood' }));
   for (const [x, z] of [[53, -27.4], [57, -27.4], [53, -24.2], [57, -24.2]]) { cyl(x, DY, z, 0.75, 0.76, M.cloth, { solid: true, seg: 16 }); for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4; chair(x + Math.cos(a) * 1.05, z + Math.sin(a) * 1.05, Math.PI / 2 - a, M.navy, DY); /* facing the table */ } }
   { const v = light(55, DY + 2.6, -25.8, 0xffd8a0, 3.2, { dist: 10, group: 'dubose' }); chandelier(55, DY + 2.7, -25.8, v); }
-  fireplace(50.1, -26, 'w', DY, { reeded: true }); /* NRHP: Federal Revival mantel with reeding */ windowOn(53, DY + 1.6, -22.1, 's', 1.1, 1.9); windowOn(58, DY + 1.6, -22.1, 's', 1.1, 1.9);
+  ghost(() => fireplace(50.1, -26, 'w', DY, { reeded: true })); /* NRHP: Federal Revival mantel with reeding */ ghost(() => { windowOn(53, DY + 1.6, -22.1, 's', 1.1, 1.9); windowOn(58, DY + 1.6, -22.1, 's', 1.1, 1.9); });
   { const sb = solidDeco(59.5, DY, -29.9, 61.8, DY + 0.9, -29.4, M.mahogany); if (mdl('ClassicConsole_01', { x: 60.65, y: DY, z: -29.65, h: 0.9, w: 2.3, d: 0.5 })) sb.visible = false; } // sideboard
   W.doors.butlerDoor = door(61.95, -24.4, 'z', 1.2, { swing: 1, y: DY, mat: M.trim, name: 'butler', breakable: true });
 
@@ -801,7 +810,7 @@ export function buildWorld(scene, T, MD = null) {
     W.panelMesh = deco(x - 0.4, DY + 0.8, -27.7, x, DY + 2.0, -26.5, new THREE.MeshBasicMaterial({ visible: false })); W.anchors.panel = new THREE.Vector3(65.7, DY + 1.4, -27.1); }
 
   // STAIR HALL / FOYER x[66,78] z[-42,-22] — formal stair, royal-blue runner, damask, grandfather clock
-  room({ x0: 66, z0: -42, x1: 78, z1: -22, y: DY, h: 7, floor: M.hardwood, ceil: M.trim, wall: M.damask, wains: M.wains, base: M.black, crown: true, casing: M.trim, open: { w: [[-33, -30, 3.0], [-41.85, -40.75, 2.25]], n: [[71, 72.4, 2.3]] }, surface: 'wood' });
+  ghost(() => room({ x0: 66, z0: -42, x1: 78, z1: -22, y: DY, h: 7, floor: M.hardwood, ceil: M.trim, wall: M.damask, wains: M.wains, base: M.black, crown: true, casing: M.trim, open: { w: [[-33, -30, 3.0], [-41.85, -40.75, 2.25]], n: [[71, 72.4, 2.3]] }, surface: 'wood' }));
   rug(68.5, -34, 74.2, -25.5, DY);
   { // grandfather clock + flanking chairs on west wall, console + mirror on south wall
     const x = 66.12; solidDeco(x, DY, -37.4, x + 0.45, DY + 2.2, -36.8, M.mahogany); deco(x + 0.45, DY + 1.6, -37.3, x + 0.46, DY + 2.0, -36.9, M.cloth);
@@ -810,13 +819,13 @@ export function buildWorld(scene, T, MD = null) {
     deco(x + 0.2, DY + 2.2, -37.45, x + 0.5, DY + 2.45, -36.75, M.mahogany); W.anchors.clock = new THREE.Vector3(x + 0.3, DY + 1.6, -37.1);
     chair(66.6, -38.4, Math.PI / 2, M.navy, DY); chair(66.6, -35.8, Math.PI / 2, M.navy, DY);
     solidDeco(69.6, DY, -22.5, 72.4, DY + 0.85, -22.1, M.mahogany); deco(70.2, DY + 1.2, -22.12, 71.8, DY + 2.4, -22.1, M.nightGlass); deco(70.1, DY + 1.1, -22.13, 71.9, DY + 2.55, -22.11, M.brass);
-    windowOn(68, DY + 1.8, -22.1, 's', 1.0, 2.2); windowOn(75.0, DY + 1.8, -22.1, 's', 1.0, 2.2);
+    ghost(() => { windowOn(68, DY + 1.8, -22.1, 's', 1.0, 2.2); windowOn(75.0, DY + 1.8, -22.1, 's', 1.0, 2.2); });
     fakeDoor(73.5, -22.1, 's', null, { mat: M.trim, msg: 'Front door. Alarmed after 11. Don\'t.' }).position.y = DY + 1.075; }
   { const v = light(71.5, DY + 4.4, -32, 0xffd090, 3.5, { dist: 14, group: 'dubose' }); lantern(71.5, DY + 4.4, -32, v, 2.2, DY + 7);
     const v2 = light(70, DY + 2.5, -22.4, 0xffc070, 1.6, { dist: 7, group: 'dubose' }); sconce(68.9, DY + 2.3, -22.1, 's', v2); sconce(72.9, DY + 2.3, -22.1, 's', v2); }
   // the formal stair: rises north along the east wall to a balcony along the north wall; flared bottom steps
   { const N = 18, rise = 3.4 / N, xC = 76.7, zStart = -33.6, depth = 0.31, sw = 1.5;
-    const treadMat = M.hardwood;
+    const treadMat = M.hardwood; const gS = scene.children.length;
     for (let i = 0; i < N; i++) { const yTop = DY + (i + 1) * rise; const za = zStart - i * depth, zb = za - depth;
       const flare = Math.max(0, 3 - i) * 0.35; const x0 = xC - sw / 2 - flare, x1 = xC + sw / 2;
       deco(x0, DY, zb, x1, yTop - 0.03, za, M.trim, { occ: true }); deco(x0 - 0.03, yTop - 0.03, zb - 0.02, x1, yTop, za + 0.03, treadMat);
@@ -832,6 +841,7 @@ export function buildWorld(scene, T, MD = null) {
     const bY = DY + 3.4; box(66.1, bY - 0.3, -42, 78, bY, -39.2, M.trim, { solid: false }); deco(66.1, bY - 0.01, -42, 78, bY + 0.005, -39.2, M.hardwood);
     for (let x = 66.4; x < 75.8; x += 0.24) deco(x, bY, -39.3, x + 0.035, bY + 0.9, -39.25, M.white); deco(66.1, bY + 0.9, -39.35, 75.9, bY + 0.98, -39.2, M.mahogany);
     W.anchors.balcony = new THREE.Vector3(70.5, bY, -40.4);
+    if (SP) for (const o of scene.children.slice(gS)) if (o.isMesh) o.visible = false;
     // red velvet rope at the foot (the upstairs is closed)
     for (const x of [74.7, 75.9]) { cyl(x, DY, -33.3, 0.03, 0.9, M.brass); } const rope = deco(74.7, DY + 0.8, -33.32, 75.9, DY + 0.84, -33.28, M.red); }
   { const v = light(75.2, DY + 2.2, -31.5, 0xffd8a8, 2.6, { dist: 9, group: 'dubose' }); sconce(77.9, DY + 2.2, -31.5, 'e', v);
@@ -882,8 +892,8 @@ export function buildWorld(scene, T, MD = null) {
   wreath(15.6, 1.72, -32.83, 0, 0.7); // centred over the McLean hall console, above its lamp
 
   // ---- BACK HALL x[54,66] z[-43,-40]: narrow service hall behind the front stair; pine wainscot, two small lanterns ----
-  room({ x0: 54, z0: -43, x1: 66, z1: -40, y: DY, h: 3.0, floor: M.hardwood, ceil: M.trim, wall: M.cream, wains: M.pine, crown: true, casing: M.pine,
-    open: { e: [[-41.85, -40.75, 2.25]], n: [[55.45, 56.55, 2.2], [58.55, 59.45, 2.1], [61.45, 62.55, 2.2]] }, surface: 'wood' });
+  ghost(() => room({ x0: 54, z0: -43, x1: 66, z1: -40, y: DY, h: 3.0, floor: M.hardwood, ceil: M.trim, wall: M.cream, wains: M.pine, crown: true, casing: M.pine,
+    open: { e: [[-41.85, -40.75, 2.25]], n: [[55.45, 56.55, 2.2], [58.55, 59.45, 2.1], [61.45, 62.55, 2.2]] }, surface: 'wood' }));
   W.doors.backDoor = door(66.0, -41.3, 'z', 1.1, { swing: -1, y: DY, mat: M.pine, name: 'backhall', locked: true, lockedMsg: 'Back hall. Locked up for the night.' });
   for (const x of [57.6, 64.0]) { const v = light(x, DY + 2.3, -41.5, 0xffc480, 1.5, { dist: 6.5, group: 'haunt', on: false }); lantern(x, DY + 2.25, -41.5, v, 0.8); }
   rug(54.6, -42.1, 65.4, -40.9, DY); picture(60.5, DY + 1.75, -40.1, 's', 0.6, 0.45, 55);
@@ -893,8 +903,8 @@ export function buildWorld(scene, T, MD = null) {
 
   // ---- SEWING ROOM x[58,66] z[-50,-43]: faded rose damask over pine, treadle machine under the window, bolts of cloth, dress form,
   //      rocking chair, cast-iron radiator. A built-in linen closet fills its SW corner (door opens to the back hall). ----
-  room({ x0: 58, z0: -50, x1: 66, z1: -43, y: DY, h: 3.2, floor: M.hardwood, ceil: M.trim, wall: M.damaskRose, wains: M.pine, crown: true, casing: M.pine,
-    open: { s: [[58.55, 59.45, 2.1], [61.45, 62.55, 2.2]], w: [[-48.55, -47.45, 2.2]] }, surface: 'wood' });
+  ghost(() => room({ x0: 58, z0: -50, x1: 66, z1: -43, y: DY, h: 3.2, floor: M.hardwood, ceil: M.trim, wall: M.damaskRose, wains: M.pine, crown: true, casing: M.pine,
+    open: { s: [[58.55, 59.45, 2.1], [61.45, 62.55, 2.2]], w: [[-48.55, -47.45, 2.2]] }, surface: 'wood' }));
   W.doors.sewDoor = door(62, -43.0, 'x', 1.1, { swing: 1, y: DY, mat: M.pine, name: 'sewing' });
   // linen closet x[58,60] z[-46,-43] (hide spot): pine walls inside the sewing room's corner
   box(58.1, 0, -46.1, 60.1, DY + 3.2, -45.9, M.pine); box(59.9, 0, -46.1, 60.1, DY + 3.2, -43.1, M.pine);
@@ -902,7 +912,7 @@ export function buildWorld(scene, T, MD = null) {
   cyl(59.7, DY, -45.7, 0.015, 1.3, M.wood); // broom
   W.doors.closetDoor = door(59, -43.0, 'x', 0.9, { swing: 1, y: DY, mat: M.pine, name: 'closet', h: 2.05 });
   // window + frost (frost opacity is driven by the story)
-  windowOn(61.2, DY + 1.65, -49.9, 'n', 1.1, 1.6, M.cloth); windowOn(64.6, DY + 1.65, -49.9, 'n', 1.0, 1.6, M.cloth);
+  ghost(() => { windowOn(61.2, DY + 1.65, -49.9, 'n', 1.1, 1.6, M.cloth); windowOn(64.6, DY + 1.65, -49.9, 'n', 1.0, 1.6, M.cloth); });
   W.frostMats = [];
   for (const [fx, fw] of [[61.2, 1.1], [64.6, 1.0]]) { const fm = new THREE.MeshBasicMaterial({ map: T.frost, transparent: true, opacity: 0, depthWrite: false }); W.frostMats.push(fm); plane(fx, DY + 1.65, -49.86, fw, 1.6, fm, 0); }
   { // treadle sewing table + machine + lamp

@@ -92,6 +92,12 @@ No 173 on night two. Lady DuBose's portrait is an original procedural painting g
 - Chris's voice: synthetic, generated offline with Piper TTS (voice `en_US-john-medium`, public-domain LibriVox dataset), pitched down 4 semitones
   (formant-preserving) for a deep grumble, with an in-person dock-room treatment (not radio). Not a recording or clone of any real person.
   Files in `audio/chris/`, map in `src/chris-lines.js`. Chris is a stylized figure built from simple shapes, not a likeness.
+- DuBose showpiece (Medium / High): the DuBose interiors are an original Blender-built model with Cycles-baked lightmaps + AO and
+  per-room reflection probes (`src/showpiece.js`, assets in `showpiece/`). Baked light follows each room's lamps, so blackouts and the
+  haunt flicker still play; the flashlight stays dynamic. Low and `?noshowpiece` use the original DuBose geometry. Gameplay is unchanged.
+- Immersion: surface footsteps (wood, marble, carpet, tile, concrete, asphalt, brick), room ambience beds (guest HVAC, the old house
+  settling and radiator ticks, boiler rumble out back, wind outside) with positional one-shots, head bob + idle breathing sway (HEAD BOB
+  toggle on the title / pause screens), spring-hinged doors that latch when shut, and a stuttering flashlight under 20 % battery.
 - The Rizzo Center is a real place; layout is a compressed, inspired-by interpretation. Not affiliated or endorsed.
 - Three.js (MIT), see vendor/THREE-LICENSE.
 

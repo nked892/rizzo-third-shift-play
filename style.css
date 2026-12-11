@@ -55,3 +55,4 @@ button.primary{border-width:2px;color:#f2d27a;border-color:#f2d27a}
 /* drive-in opening: location captions + skip hint */
 #drivecap{position:fixed;left:6vw;bottom:14vh;z-index:20;font-size:clamp(14px,1.6vw,22px);letter-spacing:4px;color:#f0ead8;text-shadow:0 0 8px #000;opacity:0;transition:opacity .4s;pointer-events:none;text-transform:uppercase}
 #driveskip{position:fixed;right:4vw;bottom:5vh;z-index:20;font-size:11px;letter-spacing:3px;color:#e8e4d8;opacity:0;transition:opacity .6s;pointer-events:none}
+.bobopt{cursor:pointer;white-space:nowrap}.bobopt input{accent-color:#e8e4d8;vertical-align:-2px}

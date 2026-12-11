@@ -14,6 +14,7 @@ import { loadPBR, realify, setEnvLevel } from './pbr.js';
 import { makePost, makeFlashCone } from './post.js';
 import { Drive } from './drive.js';
 import { loadModels } from './models.js';
+import { loadShowpiece, attachShowpiece } from './showpiece.js';
 
 const params = new URLSearchParams(location.search);
 const $ = id => document.getElementById(id);
@@ -36,10 +37,11 @@ const T = makeTextures();
 // models are in (furniture helpers place them synchronously), then its materials become physically based (pbr.js)
 const loadEl = document.getElementById('loading'), loadFill = document.getElementById('loadfill'), loadTxt = document.getElementById('loadtxt');
 const prog = { m: 0, t: 0 }; const showProg = () => { const k = prog.m * 0.35 + prog.t * 0.65; if (loadFill) loadFill.style.width = (k * 100).toFixed(0) + '%'; if (loadTxt) loadTxt.textContent = `LOADING ${(k * 100).toFixed(0)}%`; };
-const [MD, P] = await Promise.all([loadModels(Q, k => { prog.m = k; showProg(); }), loadPBR(renderer, Q, k => { prog.t = k; showProg(); })]);
+const [MD, P, SPD] = await Promise.all([loadModels(Q, k => { prog.m = k; showProg(); }), loadPBR(renderer, Q, k => { prog.t = k; showProg(); }), loadShowpiece(Q, params)]);
 window.__models = MD ? Object.keys(MD).filter(k => k[0] !== '_' && k !== 'Q' && MD[k]).length : 0;
-const W = buildWorld(scene, T, MD);
+const W = buildWorld(scene, T, MD, { showpiece: !!SPD });
 const REAL = window.__realStats = realify(scene, W, T, P, Q);
+const SHOW = window.__showpiece = SPD ? attachShowpiece(SPD, scene, W, P, renderer) : null;
 if (loadEl) loadEl.classList.add('hidden');
 const sound = new Sound();
 W.sound = sound;
@@ -93,6 +95,7 @@ function updateMoon(dt) {
     if (moon2K > 0.01 && !shadow2) { shadow2 = true; moon2.shadow.needsUpdate = true; } if (moon2K <= 0.01) shadow2 = false; }
   if (moonK > 0.01) { const dyn = (W.clint.visible && W.clint.position.x < 18) || W.chris.visible || W.doors.some(d => Math.abs(d.angle - d.target) > 0.01 && d.x > -1 && d.x < 17 && d.z > -1 && d.z < 13);
     if (was <= 0.01 || ++shadowTick >= (dyn ? 2 : 30)) { shadowTick = 0; moon.shadow.needsUpdate = true; } } }
+const AMB_KIND = { lobby: 'guest', mclean: 'guest', room117: 'guest', bath117: 'guest', suite: 'house', duboseHall: 'house', library: 'house', dining: 'house', foyer: 'house', backhall: 'house', sewing: 'house', bar: 'house', closet: 'house', butler: 'back', pantry: 'back', boiler: 'back', dock: 'back', office: 'back', corridor: 'back', stairB: 'back', lot: 'outside', terrace: 'outside' };
 const LIGHT_GAIN = 3.2; const POOL = 10; const pool = [];
 for (let i = 0; i < POOL; i++) { const l = new THREE.PointLight(0xffffff, 0, 10, 2); scene.add(l); pool.push(l);
   if (i < Q.lampShadows) { l.castShadow = true; l.shadow.autoUpdate = false; l.shadow.mapSize.set(Q.lampMap, Q.lampMap); l.shadow.camera.near = 0.75; /* ignores the lamp's own shade, sconce plate, chain and cap */ l.shadow.bias = -0.002; l.shadow.normalBias = 0.04; l.shadow.radius = 2; } }
@@ -110,6 +113,7 @@ function updateLights(dt, t) {
     v.eff = v.on ? v.intensity * v.level * f * LIGHT_GAIN : 0;
     for (const m of v.fixtures) { const lv = v.on ? Math.min(1.2, v.level * f) : 0.04; m.color.copy(m.userData.base).multiplyScalar(lv); }
   }
+  if (SHOW) SHOW.update(LIGHT_GAIN);
   const p = camera.position;
   const cands = W.vlights.filter(v => v.eff > 0.01).map(v => [v, v.pos.distanceTo(p) - v.dist * 0.35]).sort((a, b) => a[1] - b[1]);
   const refresh = ++lampTick >= 15; if (refresh) lampTick = 0;
@@ -151,10 +155,12 @@ function updatePlayer(dt) {
   player.bob += hs * dt * 2.1;
   const phase = Math.floor(player.bob / Math.PI);
   if (phase !== player.lastStepPhase && hs > 0.6) { player.lastStepPhase = phase; if (sound.ctx) sound.step(W.surfaceAt(p.x, p.z), hs > 3.5 ? 1.3 : 0.9); }
-  camera.position.set(p.x, p.y + EYE + Math.sin(player.bob * 2) * 0.03 * Math.min(1, hs / 2.5), p.z);
-  camera.position.x += Math.cos(player.yaw) * Math.sin(player.bob) * 0.015;
+  // head bob (toggle in GRAPHICS settings) + a slow breathing sway when standing still
+  const bobK = game.bob ? 1 : 0; player.breath = (player.breath || 0) + dt * (player.stamina < 0.5 ? 2.6 : 1.3); const idle = Math.max(0, 1 - hs / 1.5);
+  camera.position.set(p.x, p.y + EYE + bobK * (Math.sin(player.bob * 2) * 0.03 * Math.min(1, hs / 2.5) + Math.sin(player.breath) * 0.006 * idle), p.z);
+  camera.position.x += bobK * Math.cos(player.yaw) * Math.sin(player.bob) * 0.015;
   camera.position.add(game.peekOff); // leaning into a cracked door while peeking (Story.updatePeek)
-  camera.rotation.set(player.pitch, player.yaw, Math.sin(player.bob) * 0.004 + (game.shake || 0) * (Math.random() - 0.5) * 0.05);
+  camera.rotation.set(player.pitch + bobK * Math.sin(player.breath * 0.5) * 0.0025 * idle, player.yaw, bobK * Math.sin(player.bob) * 0.004 + (game.shake || 0) * (Math.random() - 0.5) * 0.05);
 }
 
 // ---------- HUD ----------
@@ -235,6 +241,7 @@ $('start').onclick = () => begin(1, { drive: true });
 addEventListener('keydown', e => { if (game.state === 'drive') { e.preventDefault(); drive.skip(); } }, true);
 addEventListener('pointerdown', () => { if (game.state === 'drive') drive.skip(); }, true);
 // graphics quality: title select reloads straight away; pause select is saved and applies next load
+{ let on = true; try { on = localStorage.getItem('rizzo-bob') !== '0'; } catch (e) {} game.bob = on; for (const el of document.querySelectorAll('.bobtoggle')) { el.checked = on; el.addEventListener('change', () => { game.bob = el.checked; for (const o of document.querySelectorAll('.bobtoggle')) o.checked = el.checked; try { localStorage.setItem('rizzo-bob', el.checked ? '1' : '0'); } catch (e) {} }); } }
 { const q1 = $('quality'), q2 = $('quality2'); if (q1) { q1.value = q2.value = Q.setting; $('qnow').textContent = Q.setting === 'auto' ? `(auto: ${Q.name.toUpperCase()})` : '';
   q1.onchange = () => { saveQuality(q1.value); const u = new URL(location.href); u.searchParams.delete('q'); location.replace(u.href); };
   q2.onchange = () => { saveQuality(q2.value); q1.value = q2.value; game.hud.toast('Graphics: ' + q2.value.toUpperCase() + ' (applies on next load)'); }; } }
@@ -269,9 +276,14 @@ function frame(dtOverride) {
     post.uniforms.time.value = t; post.uniforms.glitch.value = Math.max(0, post.uniforms.glitch.value - dt * 1.5); if (game.noRender) return;
     const rp = PP.composer.passes[0]; rp.scene = drive.scene; rp.camera = drive.camera; if (PP.gtao) PP.gtao.enabled = false; PP.render(); rp.scene = scene; rp.camera = camera; if (PP.gtao) PP.gtao.enabled = true; return; }
   game.story.always && game.story.always(dt);
-  flash.intensity = game.flashOn ? 14 * (0.92 + Math.random() * 0.03) : 0; flashFill.intensity = game.flashOn ? 0.35 : 0; flash.shadow.autoUpdate = !!game.flashOn; cone.visible = Q.cone && !!game.flashOn; cone.material.uniforms.amt.value = 0.05 * (game.flashOn ? 1 : 0);
+  // low battery: the beam browns out and stutters (under 20 %), more often as it drains
+  { const lowB = game.battery < 0.2 ? (0.2 - game.battery) / 0.12 : 0; game._flk = (game._flk || 0) - dt; if (game._flk <= 0) { game._flv = Math.random() < 0.25 * lowB ? 0.05 + Math.random() * 0.35 : 1; game._flk = game._flv < 1 ? 0.04 + Math.random() * 0.1 : 0.3 + Math.random() * (4 - 3 * Math.min(1, lowB)); } game.flashK = lowB > 0 ? (game._flv ?? 1) * (1 - 0.25 * Math.min(1, lowB)) : 1; }
+  flash.intensity = game.flashOn ? 14 * game.flashK * (0.92 + Math.random() * 0.03) : 0; flashFill.intensity = game.flashOn ? 0.35 : 0; flash.shadow.autoUpdate = !!game.flashOn; cone.visible = Q.cone && !!game.flashOn; cone.material.uniforms.amt.value = 0.05 * (game.flashOn ? 1 : 0);
   updateLights(dt, t); updateOutdoor(dt); updateMoon(dt); setEnvLevel(P, Math.min(1.2, hemi.intensity * 1.6 + (game.dark ? 0 : 0.15)));
   sound.updateListener(camera);
+  // room ambience: crossfade the bed for where the player is (guest / DuBose house / back of house / outside), four times a second
+  if (sound.ctx && game.state !== 'title') { game._ambT = (game._ambT || 0) - dt; if (game._ambT <= 0) { game._ambT = 0.25; const pp = player.pos, reg = W.regionAt(pp.x, pp.z);
+    const kind = AMB_KIND[reg] || (pp.z > 12 || pp.x > 16 ? 'outside' : 'back'); sound.setAmbience(game.state === 'drive' ? 'outside' : kind, pp); } }
   post.uniforms.time.value = t; post.uniforms.glitch.value = Math.max(0, post.uniforms.glitch.value - dt * 1.5);
   game.shake = Math.max(0, game.shake - dt * 2);
   if (game.noRender) return;
